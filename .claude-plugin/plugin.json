@@ -1,0 +1,45 @@
+{
+  "name": "outbound",
+  "version": "1.0.0",
+  "description": "Signal-based outbound lead generation system. Detects buying intent through 12 signal categories, scores leads, and outputs prioritized prospect lists.",
+  "commands": [
+    { "name": "outbound:plan", "description": "Set up a new campaign with research-backed planning", "file": "../commands/outbound/plan.md" },
+    { "name": "outbound:seeds", "description": "Add and manage seed profiles for the active campaign", "file": "../commands/outbound/seeds.md" },
+    { "name": "outbound:run", "description": "Execute all prioritized signal runs for the active campaign", "file": "../commands/outbound/run.md" },
+    { "name": "outbound:review", "description": "Multi-agent quality review on collected leads", "file": "../commands/outbound/review.md" },
+    { "name": "outbound:score", "description": "Recalculate composite scores with latest data", "file": "../commands/outbound/score.md" },
+    { "name": "outbound:export", "description": "Push scored leads to Google Sheets or CSV", "file": "../commands/outbound/export.md" },
+    { "name": "outbound:compound", "description": "Document campaign learnings for future use", "file": "../commands/outbound/compound.md" },
+    { "name": "outbound:status", "description": "Show active campaign, signal run progress, and lead counts", "file": "../commands/outbound/status.md" }
+  ],
+  "agents": [
+    { "name": "trigger-event", "file": "../agents/signals/trigger-event.md" },
+    { "name": "hiring-intent", "file": "../agents/signals/hiring-intent.md" },
+    { "name": "content-narrative", "file": "../agents/signals/content-narrative.md" },
+    { "name": "engagement-behavior", "file": "../agents/signals/engagement-behavior.md" },
+    { "name": "tech-adoption", "file": "../agents/signals/tech-adoption.md" },
+    { "name": "community-event", "file": "../agents/signals/community-event.md" },
+    { "name": "news-pr", "file": "../agents/signals/news-pr.md" },
+    { "name": "pain-expression", "file": "../agents/signals/pain-expression.md" },
+    { "name": "regulatory-pressure", "file": "../agents/signals/regulatory-pressure.md" },
+    { "name": "filing-signals", "file": "../agents/signals/filing-signals.md" },
+    { "name": "timing-overlay", "file": "../agents/signals/timing-overlay.md" },
+    { "name": "network-proximity", "file": "../agents/signals/network-proximity.md" },
+    { "name": "icp-validator", "file": "../agents/review/icp-validator.md" },
+    { "name": "signal-verifier", "file": "../agents/review/signal-verifier.md" },
+    { "name": "vendor-filter", "file": "../agents/review/vendor-filter.md" },
+    { "name": "duplicate-checker", "file": "../agents/review/duplicate-checker.md" },
+    { "name": "personalization-reviewer", "file": "../agents/review/personalization-reviewer.md" },
+    { "name": "client-researcher", "file": "../agents/research/client-researcher.md" },
+    { "name": "competitor-researcher", "file": "../agents/research/competitor-researcher.md" },
+    { "name": "industry-scanner", "file": "../agents/research/industry-scanner.md" },
+    { "name": "learnings-researcher", "file": "../agents/research/learnings-researcher.md" }
+  ],
+  "skills": [
+    { "name": "linkedin-scrape", "directory": "../skills/linkedin-scrape" },
+    { "name": "signal-detect", "directory": "../skills/signal-detect" },
+    { "name": "score-calculate", "directory": "../skills/score-calculate" },
+    { "name": "sheets-sync", "directory": "../skills/sheets-sync" },
+    { "name": "browser-session", "directory": "../skills/browser-session" }
+  ]
+}
