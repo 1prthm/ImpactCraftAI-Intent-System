@@ -7,6 +7,9 @@ const OpenAI = require('openai');
 const API = 'http://localhost:3000/api';
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
+// Only respond in this specific channel
+const ALLOWED_CHANNEL_ID = process.env.DISCORD_CHANNEL_ID || '1480163449345413260';
+
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -704,6 +707,7 @@ const actions = {
 
 client.on('messageCreate', async (msg) => {
   if (msg.author.bot) return;
+  if (msg.channel.id !== ALLOWED_CHANNEL_ID) return;
   const content = msg.content.trim();
   if (!content) return;
 

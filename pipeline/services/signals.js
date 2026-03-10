@@ -25,7 +25,7 @@ function detectSignals(profile, engagementContext, campaign) {
         label: 'Content Narrative',
         score: relevance.score,
         detectedAt: new Date(),
-        details: `Posted: "${truncate(engagementContext.postText, 100)}"`
+        details: `Posted: "${engagementContext.postText}"`
       });
     }
   }
@@ -39,7 +39,7 @@ function detectSignals(profile, engagementContext, campaign) {
         label: 'Pain Expression',
         score: pain.score,
         detectedAt: new Date(),
-        details: `Pain: "${truncate(engagementContext.commentText, 100)}"`
+        details: `Pain: "${engagementContext.commentText}"`
       });
     }
   }
@@ -58,22 +58,22 @@ function classifyEngagement(ctx) {
 
   // Tier 1: Direct question
   if (/\?/.test(text) && /(does anyone|has anyone|recommend|suggest|what do you use|looking for|anyone know)/i.test(text)) {
-    return { score: 10, tier: 1, type: 'direct_question', details: `Asked: "${truncate(text, 80)}"` };
+    return { score: 10, tier: 1, type: 'direct_question', details: `Asked: "${text}"` };
   }
 
   // Tier 2: Personal experience
   if (/(we're dealing|we tried|we faced|in my experience|at our company|we struggled|we're going through)/i.test(text)) {
-    return { score: 9, tier: 2, type: 'personal_experience', details: `Shared experience: "${truncate(text, 80)}"` };
+    return { score: 9, tier: 2, type: 'personal_experience', details: `Shared experience: "${text}"` };
   }
 
   // Tier 3: Colleague tag
   if (/@/.test(text) && text.length > 20) {
-    return { score: 9, tier: 3, type: 'colleague_tag', details: `Tagged colleague: "${truncate(text, 80)}"` };
+    return { score: 9, tier: 3, type: 'colleague_tag', details: `Tagged colleague: "${text}"` };
   }
 
   // Tier 4: Opinion/insight (long, substantive)
   if (text.length > 100 && /(key thing|what worked|in my view|the real issue|from our perspective|the important part)/i.test(text)) {
-    return { score: 8, tier: 4, type: 'opinion_insight', details: `Insight: "${truncate(text, 80)}"` };
+    return { score: 8, tier: 4, type: 'opinion_insight', details: `Insight: "${text}"` };
   }
 
   // Tier 7: Short agreement
@@ -82,7 +82,7 @@ function classifyEngagement(ctx) {
   }
 
   // Default: general comment (Tier 5-6)
-  return { score: 6, tier: 6, type: 'general_comment', details: `Commented: "${truncate(text, 80)}"` };
+  return { score: 6, tier: 6, type: 'general_comment', details: `Commented: "${text}"` };
 }
 
 function scoreContentRelevance(text, painKeywords) {

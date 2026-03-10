@@ -39,7 +39,7 @@ async function init() {
 
       // Ensure sheets + headers exist
       await ensureSheet('Seeds', ['Date Added', 'Name', 'LinkedIn URL', 'Title', 'Company', 'Location', 'Followers', 'Relevance Score', 'Relevance Tier', 'Source']);
-      await ensureSheet('Pipeline', ['Date Added', 'Name', 'LinkedIn URL', 'Title', 'Company', 'Location', 'Composite Score', 'Intent Tier', 'Engagement Type', 'Source Seed']);
+      await ensureSheet('Pipeline', ['Date Added', 'Name', 'LinkedIn URL', 'Title', 'Company', 'Location', 'Composite Score', 'Intent Tier', 'Engagement Type', 'Engagement Context', 'Intent Source', 'Source Seed']);
 
       return true;
     }
@@ -171,7 +171,9 @@ async function pushPipelineLead(lead, sourceSeedName) {
     lead.compositeScore || 0,
     lead.intentTier || 'low',
     lead.engagementType || '',
-    sourceSeedName || ''
+    lead.engagementContext || '',
+    lead.intentSource || '',
+    sourceSeedName || lead.seedSourceName || ''
   ]);
 }
 
@@ -207,8 +209,10 @@ async function bulkSync(seeds, pipelineLeads) {
     l.location || '',
     l.compositeScore || 0,
     l.intentTier || 'low',
-    l.source || '',
-    l.seedSource || ''
+    l.engagementType || '',
+    l.engagementContext || '',
+    l.intentSource || '',
+    l.seedSourceName || ''
   ]);
 
   // Append all seed rows at once (after header row)

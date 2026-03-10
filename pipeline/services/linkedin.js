@@ -82,6 +82,31 @@ async function getInteractedProfiles(profileUrl, page = 1) {
   });
 }
 
+// Extract location from API data — checks all possible fields
+function extractLocation(d, experiences) {
+  // Primary fields
+  if (d.addressWithCountry) return d.addressWithCountry;
+  if (d.addressWithoutCountry) return d.addressWithoutCountry;
+
+  // Geo object variants
+  if (d.geo?.full) return d.geo.full;
+  if (d.geo?.city && d.geo?.country) return `${d.geo.city}, ${d.geo.country}`;
+  if (d.geoLocation) return d.geoLocation;
+  if (d.locationName) return d.locationName;
+  if (d.geoLocationName) return d.geoLocationName;
+
+  // Fallback: experience metadata (e.g. "Dubai, United Arab Emirates · On-site")
+  const exp = experiences || [];
+  for (const e of exp) {
+    if (e.metadata) {
+      // Strip work type suffixes like "· On-site", "· Remote", "· Hybrid"
+      return e.metadata.replace(/\s*·\s*(On-site|Remote|Hybrid|On-Site).*$/i, '').trim();
+    }
+  }
+
+  return '';
+}
+
 // Normalize /person response into Lead schema
 // /person returns: { success, status, data: { firstName, lastName, fullName, publicIdentifier,
 //   headline, connections, followers, addressWithCountry, profilePic, experiences: [...] } }
@@ -153,7 +178,7 @@ function normalizeProfile(raw, linkedinUrl) {
     fullName,
     headline:         d.headline   || '',
     summary:          d.summary    || d.about || '',
-    location:         d.addressWithCountry || d.addressWithoutCountry || '',
+    location:         extractLocation(d, exp),
     profilePicture:   d.profilePic || '',
     connectionCount:  d.connections || 0,
     followerCount:    d.followers || 0,

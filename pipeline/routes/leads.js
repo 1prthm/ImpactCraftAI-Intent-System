@@ -345,6 +345,7 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
       const post = posts[p];
       const postUrn = post.postUrn || post?.reactionsUrn || post?.commentsUrn || post?.urn || post?.postLink || null;
       const postText = post?.postText || post?.text || '';
+      const postLink = post?.postLink || '';
 
       log.info(`Post ${p + 1}: "${postText.substring(0, 60)}..."`);
       newPostCount++;
@@ -358,7 +359,7 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
           log.info(`  Reactions: ${reactions.length}`);
           for (const r of reactions) {
             if (r.navigationUrl && r.navigationUrl !== seed.linkedinUrl && !engagers.has(r.navigationUrl)) {
-              engagers.set(r.navigationUrl, { engagementType: 'reaction', postText });
+              engagers.set(r.navigationUrl, { engagementType: 'reaction', postText, postLink });
             }
           }
         }
@@ -371,7 +372,7 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
             const url = c?.commenter?.navigationUrl || c?.navigationUrl;
             const commentText = c?.text || c?.comment || '';
             if (url && url !== seed.linkedinUrl) {
-              engagers.set(url, { engagementType: 'comment', commentText, postText });
+              engagers.set(url, { engagementType: 'comment', commentText, postText, postLink });
             }
           }
         }
@@ -421,19 +422,20 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
 
         for (const post of actPosts) {
           const postText = post?.actor?.postText || post?.postTitle || '';
+          const actPostLink = post?.postLink || post?.postUrl || '';
           const actorUrl = linkedin.cleanLinkedInUrl(post?.actor?.actorLink);
           if (actorUrl && actorUrl !== seed.linkedinUrl && !engagers.has(actorUrl))
-            engagers.set(actorUrl, { engagementType: 'content_creator', isContentCreator: true, postText });
+            engagers.set(actorUrl, { engagementType: 'content_creator', isContentCreator: true, postText, postLink: actPostLink });
 
           const cUrl = post?.highlightedComment?.commenter?.navigationUrl;
           const cText = post?.highlightedComment?.text || '';
           if (cUrl && cUrl !== seed.linkedinUrl && !engagers.has(cUrl))
-            engagers.set(cUrl, { engagementType: 'comment', commentText: cText, postText });
+            engagers.set(cUrl, { engagementType: 'comment', commentText: cText, postText, postLink: actPostLink });
 
           const rUrl = post?.highlightedComment?.reply?.commenter?.navigationUrl;
           const rText = post?.highlightedComment?.reply?.text || '';
           if (rUrl && rUrl !== seed.linkedinUrl && !engagers.has(rUrl))
-            engagers.set(rUrl, { engagementType: 'comment', commentText: rText, postText });
+            engagers.set(rUrl, { engagementType: 'comment', commentText: rText, postText, postLink: actPostLink });
         }
       } catch (err) { log.error(`Activity failed: ${err.message}`); }
       await Seed.findByIdAndUpdate(seed._id, { activityScraped: true });
@@ -643,21 +645,37 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
         const personalizationNotes = generatePersonalizationNotes(profileData, signals, campaign);
         const angle = recommendAngle(signals, campaign);
 
+        // Build engagement context string — full text, no truncation
+        let engagementContext = '';
+        if (engagementCtx.engagementType === 'comment') {
+          engagementContext = engagementCtx.commentText ? `Commented: "${engagementCtx.commentText}"` : 'Commented on post';
+        } else if (engagementCtx.engagementType === 'reaction') {
+          engagementContext = engagementCtx.postText ? `Reacted to: "${engagementCtx.postText}"` : 'Reacted to post';
+        } else if (engagementCtx.engagementType === 'content_creator') {
+          engagementContext = 'Content creator in the space';
+        }
+
+        const intentSource = engagementCtx.postLink || '';
+
         await Pipeline.create({
           ...profileData,
           seedSource: seed._id.toString(),
+          seedSourceName: seed.fullName,
           campaignId: campaign?.id || null,
           source: 'intent',
+          engagementType: engagementCtx.engagementType || '',
+          engagementContext,
+          intentSource,
           signals, compositeScore, intentTier,
           icpMatch: { matched: icp.matched, score: icp.score, reason: icp.reason },
           personalizationNotes, recommendedAngle: angle,
           lastScrapedAt: new Date()
         });
 
-        log.ok(`[${i}/${total}] PIPELINE: ${profileData.fullName} (score: ${compositeScore}, ${intentTier})`);
+        log.ok(`[${i}/${total}] PIPELINE: ${profileData.fullName} (score: ${compositeScore}, ${intentTier}) [${engagementCtx.engagementType} on ${seed.fullName}]`);
 
         // Push to Google Sheet
-        gsheets.pushPipelineLead({ ...profileData, compositeScore, intentTier }, seed.fullName).catch(() => {});
+        gsheets.pushPipelineLead({ ...profileData, compositeScore, intentTier, engagementType: engagementCtx.engagementType, engagementContext, intentSource, seedSourceName: seed.fullName }, seed.fullName).catch(() => {});
 
         added++;
       } catch (err) {

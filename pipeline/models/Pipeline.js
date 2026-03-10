@@ -53,6 +53,12 @@ const pipelineSchema = new mongoose.Schema({
   personalizationNotes: { type: String, default: null },
   recommendedAngle: { type: String, default: null },
 
+  // Engagement context — how this lead was discovered
+  engagementType: { type: String, default: '' },       // 'reaction', 'comment', 'content_creator'
+  engagementContext: { type: String, default: '' },     // what they said or reacted to
+  intentSource: { type: String, default: '' },          // post URL where engagement happened
+  seedSourceName: { type: String, default: '' },        // seed's full name for easy reference
+
   // Scrape tracking
   lastScrapedAt: { type: Date, default: Date.now },
 
