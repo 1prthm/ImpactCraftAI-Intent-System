@@ -159,3 +159,61 @@ Employees and founders of these companies should be added as SEEDS, never to the
 - **Outreach Tone**: Consultative, peer-level, industry-specific — speak like someone who lives and breathes STR revenue
 - **Outreach Channels**: Email, LinkedIn
 - **CTA (Call to Action)**: Book a meeting
+
+## Section 12: Personalized Messaging
+
+### Message Template
+The system generates personalized outreach messages for each qualified lead. Messages are built from campaign-level configuration combined with per-lead context (name, company, geography, engagement data).
+
+### Required Fields
+- **Intent Line**: "Operators who stay plugged into this kind of thinking are usually the ones already ahead of their pricing curve"
+- **Statistic/Insight**: "30 to 35% revenue gets lost in blind spots most operators never catch"
+- **Portfolio Noun**: "portfolios"
+- **Company Line Template**: "If useful, I can show {company} where these usually hide."
+- **No Company Fallback**: "If useful, I can show you where these usually hide."
+- **CTA**: "Open to a quick breakdown?"
+
+### Seed Topic Overrides
+
+| Seed Name | Content Topic |
+|-----------|--------------|
+| Kyle Driskell | short term rental performance |
+| Amiad Soto | vacation rental growth strategies |
+| Steve Schwab | scaling vacation rental portfolios |
+| Vered Raviv Schwarz | hospitality technology and operations |
+| Mark Simpson | direct bookings and guest retention |
+| Heather Bayer | vacation rental management and growth |
+| S. Philip Kennard | rental operations and guest experience |
+| Eric Mason | short term rental strategy |
+| Simon Lehmann | hospitality industry trends |
+| Tyann Marcink Hammond | guest experience in vacation rentals |
+| Richard Vaughton | holiday rental performance |
+| Damian Sheridan | STR market data and trends |
+| Manuel Lozano | vacation rental community and growth |
+| Gil Chan | luxury short term rental operations |
+| Boris Pavlov | vacation rental revenue strategies |
+| Oriol Plana | STR market insights |
+| Neely Khan | short term rental operations |
+| Ashkhen Gevondyan | travel platforms and booking innovation |
+
+### Message Rules
+- Always starts with "Hey {firstName},"
+- References the seed's first name and content topic
+- Includes two geography regions relevant to the lead (e.g., US/UK, EU/UK, AU/UK)
+- Company name is cleaned (strips PTY LTD, LLC, Inc, Ltd, GmbH, Private Limited, etc.)
+- Company must be the target-relevant company (hospitality, STR, etc.), not an unrelated position
+- No em dashes, no dashes, no emojis
+- Keep it simple, crisp, and intentful
+
+### Message Format
+```
+Hey {firstName},
+
+Saw you engaging with {seedFirstName}'s content around {topic}. Operators who stay plugged into this kind of thinking are usually the ones already ahead of their pricing curve.
+
+Across the {geoPair} portfolios we support, we keep seeing the same pattern: 30 to 35% revenue gets lost in blind spots most operators never catch.
+
+{companyLine or noCompanyLine}
+
+Open to a quick breakdown?
+```

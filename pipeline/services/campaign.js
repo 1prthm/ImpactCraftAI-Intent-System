@@ -74,6 +74,9 @@ function parseCampaign(filePath) {
     outreachTone: extractField(content, 'Outreach Tone') || extractField(content, 'Tone'),
     cta: extractField(content, 'CTA (Call to Action)') || extractField(content, 'CTA'),
 
+    // Personalized Messaging (Section 12)
+    messaging: parseMessaging(content),
+
     raw: content
   };
 }
@@ -157,6 +160,90 @@ function parseSignalWeights(content) {
     }
   }
   return weights;
+}
+
+function parseMessaging(content) {
+  const defaults = {
+    intentLine: '',
+    statistic: '',
+    portfolioNoun: '',
+    companyLine: '',
+    noCompanyLine: '',
+    cta: '',
+    seedTopics: {}
+  };
+
+  // Look for Section 12 with "Personalized Messaging" in the heading
+  const sectionMatch = content.match(
+    /## Section 12[^\n]*Personalized Messaging[^\n]*\n([\s\S]*?)(?=\n## Section \d|$)/i
+  );
+  if (!sectionMatch) return defaults;
+  const section = sectionMatch[1];
+
+  // Extract each named field from the section
+  const intentLine = extractFieldFromBlock(section, 'Intent Line');
+  const statistic = extractFieldFromBlock(section, 'Statistic/Insight') || extractFieldFromBlock(section, 'Statistic');
+  const portfolioNoun = extractFieldFromBlock(section, 'Portfolio Noun');
+  const companyLine = extractFieldFromBlock(section, 'Company Line Template') || extractFieldFromBlock(section, 'Company Line');
+  const noCompanyLine = extractFieldFromBlock(section, 'No Company Fallback') || extractFieldFromBlock(section, 'No Company Line');
+  const cta = extractFieldFromBlock(section, 'CTA');
+
+  // Parse seed topic table: look for a markdown table with seed name and topic columns
+  const seedTopics = {};
+  const tableMatch = section.match(/\|[\s\S]*?\|[\s\S]*?(?=\n\n|\n##|\n---|\n>\s|$)/);
+  if (tableMatch) {
+    const rows = tableMatch[0].split('\n').filter(l => l.includes('|'));
+    // Skip header row and separator row
+    let dataStarted = false;
+    for (const row of rows) {
+      const cells = row.split('|').map(c => c.trim()).filter(Boolean);
+      // Skip separator rows (e.g., |---|---|)
+      if (cells.every(c => /^[-:]+$/.test(c))) {
+        dataStarted = true;
+        continue;
+      }
+      // Skip header row (first row before separator)
+      if (!dataStarted) continue;
+      if (cells.length >= 2) {
+        const seedName = cells[0].trim();
+        const topic = cells[1].trim();
+        if (seedName && topic && seedName !== '...' && topic !== '...'
+            && !seedName.startsWith('[') && !topic.startsWith('[')) {
+          seedTopics[seedName.toLowerCase()] = topic;
+        }
+      }
+    }
+  }
+
+  return {
+    intentLine: intentLine || defaults.intentLine,
+    statistic: statistic || defaults.statistic,
+    portfolioNoun: portfolioNoun || defaults.portfolioNoun,
+    companyLine: companyLine || defaults.companyLine,
+    noCompanyLine: noCompanyLine || defaults.noCompanyLine,
+    cta: cta || defaults.cta,
+    seedTopics
+  };
+}
+
+// Extract a field value from a block of markdown text (not the full content)
+function extractFieldFromBlock(block, fieldName) {
+  const escaped = escapeRegex(fieldName);
+  const patterns = [
+    new RegExp(`\\*\\*${escaped}\\*\\*:\\s*(.+)`, 'i'),
+    new RegExp(`-\\s*\\*\\*${escaped}\\*\\*:\\s*(.+)`, 'i'),
+    new RegExp(`-\\s*${escaped}:\\s*(.+)`, 'i'),
+    new RegExp(`${escaped}:\\s*(.+)`, 'i')
+  ];
+  for (const re of patterns) {
+    const match = block.match(re);
+    if (match) {
+      let val = match[1].trim();
+      val = val.replace(/\[Q\d+[^\]]*\]/g, '').replace(/^\[|\]$/g, '').trim();
+      if (val && val !== '...' && val !== '[...]' && !val.startsWith('[Q')) return val;
+    }
+  }
+  return null;
 }
 
 function escapeRegex(str) {

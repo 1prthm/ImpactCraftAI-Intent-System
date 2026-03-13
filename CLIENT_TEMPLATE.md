@@ -358,7 +358,54 @@ Allocation per signal run (based on priority weights):
 
 ---
 
-## Section 12 — Scoring Configuration
+## Section 12 — Personalized Messaging
+*Source: Campaign Configuration | Read by: Working Framework (message generation), personalizer.js*
+
+> This section defines the message template and per-campaign fields used to generate personalized outreach messages for each qualified lead. Messages combine campaign-level configuration with per-lead context (name, company, geography, engagement data).
+
+### Message Template
+The system generates personalized outreach messages for each qualified lead. Messages are built from campaign-level configuration combined with per-lead context (name, company, geography, engagement data).
+
+### Required Fields
+- **Intent Line**: Positions the prospect as smart for engaging with industry content. Example: "Operators who stay plugged into this kind of thinking are usually the ones already ahead of their pricing curve."
+- **Statistic/Insight**: The core value proposition with a specific data point. Example: "30 to 35% revenue gets lost in blind spots most operators never catch"
+- **Portfolio Noun**: What to call their business category. Example: "portfolios", "properties", "operations", "accounts"
+- **Company Line Template**: How to reference their company. Use {company} placeholder. Example: "If useful, I can show {company} where these usually hide."
+- **No Company Fallback**: When company can't be identified. Example: "If useful, I can show you where these usually hide."
+- **CTA**: Call to action closing line. Example: "Open to a quick breakdown?"
+
+### Seed Topic Overrides (Optional)
+Map specific seed names to content topics for more precise messaging. If not specified, the system uses the campaign industry as the default topic.
+
+| Seed Name | Content Topic |
+|-----------|--------------|
+| (seed name) | (topic they post about) |
+
+### Message Rules
+- Always starts with "Hey {firstName},"
+- References the seed's first name and content topic
+- Includes two geography regions relevant to the lead (e.g., US/UK, EU/UK, AU/UK)
+- Company name is cleaned (strips PTY LTD, LLC, Inc, Ltd, GmbH, Private Limited, etc.)
+- Company must be the target-relevant company (hospitality, STR, etc.), not an unrelated position
+- No em dashes, no dashes, no emojis
+- Keep it simple, crisp, and intentful
+
+### Message Format
+```
+Hey {firstName},
+
+Saw you engaging with {seedFirstName}'s content around {topic}. {intentLine}.
+
+Across the {geoPair} {portfolioNoun} we support, we keep seeing the same pattern: {statistic}.
+
+{companyLine or noCompanyLine}
+
+{cta}
+```
+
+---
+
+## Section 13 — Scoring Configuration
 *Read by: Working Framework (data compilation phase) | References: 00_MASTER_INDEX.md for formula*
 
 > The formula is universal (from 00_MASTER_INDEX.md): composite_score = Σ (signal_score × signal_weight × freshness_multiplier) × overlap_bonus
@@ -388,7 +435,7 @@ Allocation per signal run (based on priority weights):
 
 ---
 
-## Section 13 — Operational Notes
+## Section 14 — Operational Notes
 *Filled in manually or by system during execution*
 
 - **Campaign Start Date**: [date]

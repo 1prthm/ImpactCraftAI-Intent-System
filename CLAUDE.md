@@ -2,7 +2,19 @@
 
 ## What This System Is
 
-Signal-based outbound lead generation system. Detects buying intent through 12 signal categories, scores leads with composite scoring (freshness decay + overlap bonuses), and outputs prioritized prospect lists.
+Signal-based outbound lead generation system. Clone this repo, create a campaign file for your client, and run the full pipeline: detect buying intent through 12 signal categories, score leads with composite scoring (freshness decay + overlap bonuses), generate personalized outreach messages, and export prioritized prospect lists.
+
+## Quick Start (New Client)
+
+1. Clone the repo and run `cd pipeline && npm install`
+2. Copy `.env.example` to `.env` and fill in your API keys
+3. Run `/outbound:plan` — answer 10 questions, generates your campaign file in `/Campaigns/`
+4. Run `/outbound:seeds` — add competitor/influencer profiles as signal sources
+5. Run `/outbound:run` — detect intent signals from seed engagement
+6. Run `/outbound:review` — quality check leads
+7. Run `/outbound:export` — push qualified leads to Final sheet with personalized messages
+
+That's it. The system handles company name cleaning, geography detection, and message generation from your campaign config.
 
 ## Slash Commands
 
@@ -15,7 +27,7 @@ Use these to operate the system:
 | `/outbound:run` | Execute signal detection for the active campaign |
 | `/outbound:review` | Multi-agent quality review on pipeline leads |
 | `/outbound:score` | Recalculate scores with current freshness data |
-| `/outbound:export` | Push results to Google Sheets or CSV |
+| `/outbound:export` | Push results to Google Sheets, CSV, or Final sheet with personalized messages |
 | `/outbound:compound` | Document campaign learnings for future use |
 | `/outbound:status` | Show system status and next steps |
 
@@ -95,12 +107,13 @@ Use these to operate the system:
     │   ├── signals.js                  ← S03/S04/S08 detection
     │   ├── scorer.js                   ← Composite scoring engine
     │   ├── filter.js                   ← ICP matching + disqualification
-    │   ├── personalizer.js             ← Personalization notes + angle recommendation
+    │   ├── personalizer.js             ← Message builder (company cleaning, geo pairs, intent messages)
     │   ├── linkedin.js                 ← RapidAPI LinkedIn wrapper
     │   ├── aiQualifier.js              ← GPT-4o lead qualification
     │   ├── seedScorer.js               ← Seed relevance scoring
     │   ├── googleSheets.js             ← Google Sheets sync
     │   └── logger.js                   ← SSE log broadcaster
+    ├── scripts/                        ← One-off utility scripts (message updates, sheet sync)
     ├── routes/                         ← API endpoints
     └── public/                         ← Dashboard UI
 ```
@@ -115,6 +128,33 @@ Use these to operate the system:
 - Campaign files live in `/Campaigns/` and must be parseable by `pipeline/services/campaign.js`
 - The active campaign is tracked in `pipeline/.active_campaign`
 - Always run `/outbound:compound` after completing a campaign to capture learnings
+
+## Personalized Messaging
+
+Messages are generated from campaign Section 12 config. The system is fully campaign-agnostic — swap the campaign file and messages adapt automatically.
+
+**How it works:**
+- `personalizer.js` reads Section 12 from the active campaign (intent line, statistic, portfolio noun, CTA, seed topics)
+- Company names are auto-cleaned: strips PTY LTD, LLC, Inc, Ltd, GmbH, S.A. de C.V., Private Limited, etc.
+- Geography pairs are auto-resolved from lead location (US→US/UK, UK→UK/EU, Europe→EU/UK, AU→AU/UK, UAE→UAE/UK, etc.)
+- Seed topic is matched from campaign config or falls back to campaign industry
+- Company used in message must be the target-industry company, not an unrelated position
+
+**Message rules:** No em dashes, no dashes, no emojis. Always starts with "Hey {firstName},". References seed first name + content topic.
+
+**Three Google Sheets tabs:**
+- `Seeds` — seed profiles (competitors, influencers)
+- `Pipeline` — all detected leads with signals and scores (no messages)
+- `Final` — qualified leads only, with personalized outreach messages
+
+## Creating a New Campaign
+
+1. Copy `CLIENT_TEMPLATE.md` to `Campaigns/{client}_{campaign}_client.md`
+2. Fill in Sections 1-11 (ICP, target companies, signals, personalization anchors)
+3. Fill in Section 12 (Personalized Messaging) with your client-specific:
+   - Intent line, statistic/insight, portfolio noun, company line template, CTA
+   - Seed topic overrides (map each seed to their content area)
+4. Run `/outbound:plan` for guided setup, or fill manually
 
 ## Running the Pipeline Server
 

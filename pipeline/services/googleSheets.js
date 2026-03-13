@@ -40,6 +40,7 @@ async function init() {
       // Ensure sheets + headers exist
       await ensureSheet('Seeds', ['Date Added', 'Name', 'LinkedIn URL', 'Title', 'Company', 'Location', 'Followers', 'Relevance Score', 'Relevance Tier', 'Source']);
       await ensureSheet('Pipeline', ['Date Added', 'Name', 'LinkedIn URL', 'Title', 'Company', 'Location', 'Composite Score', 'Intent Tier', 'Engagement Type', 'Engagement Context', 'Intent Source', 'Source Seed']);
+      await ensureSheet('Final', ['Name', 'LinkedIn URL', 'Title', 'Company', 'Location', 'Composite Score', 'Intent Tier', 'Engagement Type', 'Engagement Context', 'Source Link', 'Source Seed', 'Personalized Message']);
 
       return true;
     }
@@ -133,6 +134,20 @@ async function insertAtTop(sheetName, row) {
   }
 }
 
+// ─── CLEAR SHEET DATA (keep headers) ────────────────────────────────────────
+
+async function clearSheetData(sheetName) {
+  if (!enabled) return;
+
+  await gws([
+    'sheets', 'spreadsheets', 'values', 'clear',
+    '--params', JSON.stringify({
+      spreadsheetId: SPREADSHEET_ID,
+      range: `'${sheetName}'!A2:Z`
+    })
+  ]);
+}
+
 // ─── HELPERS ────────────────────────────────────────────────────────────────
 
 function cleanCompany(name) {
@@ -141,6 +156,23 @@ function cleanCompany(name) {
   let clean = name.replace(/\s*·\s*(Full-time|Part-time|Self-employed|Freelance|Contract|Internship|Seasonal|Apprenticeship).*$/i, '').trim();
   if (/^\d+\s*(yr|mo)/i.test(clean)) return '';
   return clean;
+}
+
+function buildFinalRow(lead) {
+  return [
+    lead.fullName || '',
+    lead.linkedinUrl || '',
+    lead.currentTitle || lead.headline || '',
+    cleanCompany(lead.currentCompany),
+    lead.location || '',
+    lead.compositeScore || 0,
+    lead.intentTier || 'low',
+    lead.engagementType || '',
+    lead.engagementContext || '',
+    lead.intentSource || lead.sourceLink || '',
+    lead.seedSourceName || lead.sourceSeed || '',
+    lead.personalizationNotes || lead.personalizedMessage || ''
+  ];
 }
 
 // ─── PUBLIC API ─────────────────────────────────────────────────────────────
@@ -177,15 +209,50 @@ async function pushPipelineLead(lead, sourceSeedName) {
   ]);
 }
 
-// ─── BULK SYNC (push all existing DB data) ─────────────────────────────────
+async function pushFinalLead(lead) {
+  await insertAtTop('Final', buildFinalRow(lead));
+}
 
-async function bulkSync(seeds, pipelineLeads) {
+// ─── SYNC FINAL SHEET (clear + rewrite) ─────────────────────────────────────
+
+async function syncFinalSheet(leads) {
   if (!enabled) {
     console.log('[GSheets] Not enabled — run init() first.');
     return;
   }
 
-  // Build Seeds rows (oldest first so newest ends up on top after reverse)
+  // Clear existing data (keep headers)
+  await clearSheetData('Final');
+
+  if (!leads || leads.length === 0) {
+    console.log('[GSheets] No final leads to sync.');
+    return;
+  }
+
+  const finalRows = leads.map(l => buildFinalRow(l));
+
+  await gws([
+    'sheets', 'spreadsheets', 'values', 'update',
+    '--params', JSON.stringify({
+      spreadsheetId: SPREADSHEET_ID,
+      range: `'Final'!A2`,
+      valueInputOption: 'RAW'
+    }),
+    '--json', JSON.stringify({ values: finalRows })
+  ]);
+
+  console.log(`[GSheets] Synced ${finalRows.length} leads to Final sheet.`);
+}
+
+// ─── BULK SYNC (push all existing DB data) ─────────────────────────────────
+
+async function bulkSync(seeds, pipelineLeads, finalLeads) {
+  if (!enabled) {
+    console.log('[GSheets] Not enabled — run init() first.');
+    return;
+  }
+
+  // Build Seeds rows
   const seedRows = seeds.map(s => [
     (s.createdAt ? new Date(s.createdAt) : new Date()).toISOString().slice(0, 16).replace('T', ' '),
     s.fullName || '',
@@ -199,7 +266,7 @@ async function bulkSync(seeds, pipelineLeads) {
     s.addedFrom || 'manual'
   ]);
 
-  // Build Pipeline rows
+  // Build Pipeline rows (no personalization column)
   const pipelineRows = pipelineLeads.map(l => [
     (l.createdAt ? new Date(l.createdAt) : new Date()).toISOString().slice(0, 16).replace('T', ' '),
     l.fullName || '',
@@ -242,6 +309,11 @@ async function bulkSync(seeds, pipelineLeads) {
     ]);
     console.log(`[GSheets] Synced ${pipelineRows.length} pipeline leads.`);
   }
+
+  // Sync Final sheet if finalLeads provided
+  if (finalLeads && finalLeads.length > 0) {
+    await syncFinalSheet(finalLeads);
+  }
 }
 
-module.exports = { init, pushSeed, pushPipelineLead, bulkSync };
+module.exports = { init, pushSeed, pushPipelineLead, pushFinalLead, bulkSync, syncFinalSheet };
