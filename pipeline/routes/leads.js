@@ -12,7 +12,6 @@ const { generatePersonalizationNotes, recommendAngle } = require('../services/pe
 const { scoreSeedRelevance } = require('../services/seedScorer');
 const { qualifyLead } = require('../services/aiQualifier');
 const log = require('../services/logger');
-const gsheets = require('../services/googleSheets');
 
 // ─── ABORT FLAG ──────────────────────────────────────────────────────────────
 
@@ -121,7 +120,6 @@ router.post('/seeds', async (req, res) => {
     log.ok(`Seed saved: ${seed.fullName} (relevance: ${relevance.relevanceScore})`);
 
     // Push to Google Sheet
-    gsheets.pushSeed(seed).catch(() => {});
 
     // Save scraped posts to PostScraped so enrichment doesn't re-scrape them
     let savedPosts = 0;
@@ -272,7 +270,6 @@ router.post('/seeds/:id/enrich/similar', async (req, res) => {
         log.ok(`[${i}/${total}] SEED ADDED: ${profileData.fullName} (relevance: ${relevance.relevanceScore})`);
 
         // Push to Google Sheet
-        gsheets.pushSeed({ ...profileData, relevanceScore: relevance.relevanceScore, relevanceTier: relevance.tier, addedFrom: 'similar' }).catch(() => {});
 
         added++;
       } catch (err) {
@@ -319,7 +316,8 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
         postText: sp.postText || '',
         postLink: sp.postLink,
         postUrn: sp.postUrn,
-        _savedId: sp._id
+        _savedId: sp._id,
+        _scrapedAt: sp.scrapedAt  // used as activity date proxy for cached posts
       }));
       fromCache = true;
     } else if (allSavedPosts.length > 0) {
@@ -346,6 +344,8 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
       const postUrn = post.postUrn || post?.reactionsUrn || post?.commentsUrn || post?.urn || post?.postLink || null;
       const postText = post?.postText || post?.text || '';
       const postLink = post?.postLink || '';
+      // Best-effort post date: try API-provided date fields, fall back to scraped_at (cached) or now (fresh)
+      const postDate = post.postedAt || post.time || post.date || post.publishedAt || post.createdAt || post._scrapedAt || new Date();
 
       log.info(`Post ${p + 1}: "${postText.substring(0, 60)}..."`);
       newPostCount++;
@@ -359,7 +359,7 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
           log.info(`  Reactions: ${reactions.length}`);
           for (const r of reactions) {
             if (r.navigationUrl && r.navigationUrl !== seed.linkedinUrl && !engagers.has(r.navigationUrl)) {
-              engagers.set(r.navigationUrl, { engagementType: 'reaction', postText, postLink });
+              engagers.set(r.navigationUrl, { engagementType: 'reaction', postText, postLink, postDate });
             }
           }
         }
@@ -372,7 +372,7 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
             const url = c?.commenter?.navigationUrl || c?.navigationUrl;
             const commentText = c?.text || c?.comment || '';
             if (url && url !== seed.linkedinUrl) {
-              engagers.set(url, { engagementType: 'comment', commentText, postText, postLink });
+              engagers.set(url, { engagementType: 'comment', commentText, postText, postLink, postDate });
             }
           }
         }
@@ -424,18 +424,19 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
           const postText = post?.actor?.postText || post?.postTitle || '';
           const actPostLink = post?.postLink || post?.postUrl || '';
           const actorUrl = linkedin.cleanLinkedInUrl(post?.actor?.actorLink);
+          const actPostDate = new Date(); // activity feed = always recent
           if (actorUrl && actorUrl !== seed.linkedinUrl && !engagers.has(actorUrl))
-            engagers.set(actorUrl, { engagementType: 'content_creator', isContentCreator: true, postText, postLink: actPostLink });
+            engagers.set(actorUrl, { engagementType: 'content_creator', isContentCreator: true, postText, postLink: actPostLink, postDate: actPostDate });
 
           const cUrl = post?.highlightedComment?.commenter?.navigationUrl;
           const cText = post?.highlightedComment?.text || '';
           if (cUrl && cUrl !== seed.linkedinUrl && !engagers.has(cUrl))
-            engagers.set(cUrl, { engagementType: 'comment', commentText: cText, postText, postLink: actPostLink });
+            engagers.set(cUrl, { engagementType: 'comment', commentText: cText, postText, postLink: actPostLink, postDate: actPostDate });
 
           const rUrl = post?.highlightedComment?.reply?.commenter?.navigationUrl;
           const rText = post?.highlightedComment?.reply?.text || '';
           if (rUrl && rUrl !== seed.linkedinUrl && !engagers.has(rUrl))
-            engagers.set(rUrl, { engagementType: 'comment', commentText: rText, postText, postLink: actPostLink });
+            engagers.set(rUrl, { engagementType: 'comment', commentText: rText, postText, postLink: actPostLink, postDate: actPostDate });
         }
       } catch (err) { log.error(`Activity failed: ${err.message}`); }
       await Seed.findByIdAndUpdate(seed._id, { activityScraped: true });
@@ -484,7 +485,7 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
       } catch (_) { return false; }
     }
 
-    // 4. Score engagers on ICP + intent (these are potential StrategyCues prospects)
+    // 4. Score engagers on ICP + intent (these are potential ImpactCraft prospects)
     let added = 0, rejected = 0, autoSeeded = 0;
     let i = 0;
     const total = engagers.size;
@@ -495,6 +496,15 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
       i++;
       try {
         if (url.includes('/company/')) { log.warn(`[${i}/${total}] SKIPPED: company URL`); continue; }
+
+        // Activity gate — pipeline leads must have been active in the last 30 days
+        const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+        if (engagementCtx.postDate && new Date(engagementCtx.postDate) < thirtyDaysAgo) {
+          const daysOld = Math.round((Date.now() - new Date(engagementCtx.postDate).getTime()) / (1000 * 60 * 60 * 24));
+          log.warn(`[${i}/${total}] INACTIVE: engagement ${daysOld}d ago (> 30d) — skipping`);
+          rejected++; continue;
+        }
+
         // 30-day cooldown check
         const cooldown = await isPersonOnCooldown(url);
         if (cooldown.onCooldown) {
@@ -577,7 +587,7 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
 
         // Gate: Must have property relevance to enter pipeline
         if (!icp.propertyRelevant) {
-          log.warn(`[${i}/${total}] REJECTED: not in property/STR industry`);
+          log.warn(`[${i}/${total}] REJECTED: not in B2B SaaS industry`);
           rejected++; continue;
         }
 
@@ -633,7 +643,6 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
             log.ok(`[${i}/${total}] AI → SEED ADDED: ${profileData.fullName}`);
 
             // Push to Google Sheet
-            gsheets.pushSeed({ ...profileData, relevanceScore: profileData.relevanceScore || 0, relevanceTier: 'ai-seed', addedFrom: 'ai-seed' }).catch(() => {});
 
             autoSeeded++;
           }
@@ -675,7 +684,6 @@ router.post('/seeds/:id/enrich/intent', async (req, res) => {
         log.ok(`[${i}/${total}] PIPELINE: ${profileData.fullName} (score: ${compositeScore}, ${intentTier}) [${engagementCtx.engagementType} on ${seed.fullName}]`);
 
         // Push to Google Sheet
-        gsheets.pushPipelineLead({ ...profileData, compositeScore, intentTier, engagementType: engagementCtx.engagementType, engagementContext, intentSource, seedSourceName: seed.fullName }, seed.fullName).catch(() => {});
 
         added++;
       } catch (err) {

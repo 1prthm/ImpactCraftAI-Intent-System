@@ -1,5 +1,5 @@
 // ICP matching + disqualification filters
-// References: SIGNAL_ENGINE.md Part 3 (ICP) + Part 4 (Disqualification)
+// ImpactCraft — B2B SaaS Customer Success Intelligence
 
 const SENIORITY_MAP = {
   'C-Suite': ['chief', 'ceo', 'cto', 'cfo', 'coo', 'cmo', 'chro', 'cio', 'cxo', 'founder', 'co-founder', 'cofounder'],
@@ -8,76 +8,41 @@ const SENIORITY_MAP = {
   'Manager': ['manager', 'lead', 'senior manager', 'team lead']
 };
 
-// STRONG signals: person clearly works in property/STR (one match = relevant)
-const PROPERTY_KEYWORDS_STRONG = [
-  // Core property types
-  'holiday home', 'holiday homes', 'vacation rental', 'vacation rentals',
-  'short-term rental', 'short term rental', 'serviced apartment', 'aparthotel', 'apart-hotel',
-  'holiday letting', 'holiday lettings',
-  // Specific operations
-  'property management', 'property manager', 'property portfolio',
-  'superhost', 'co-host', 'cohost',
-  'airbnb host', 'vrbo host', 'booking.com host',
-  'rental property', 'rental properties', 'rental business', 'lettings',
-  'rental income', 'rental portfolio',
-  // STR-specific phrases
-  'str operator', 'str portfolio', 'str business', 'str revenue',
-  'occupancy rate', 'revenue per available',
-  'ota ranking', 'ota optimization',
-  'nightly rate', 'listing optimization',
+// Strong signals: person is clearly at a B2B SaaS company or in a CS/Revenue/Executive role
+const SAAS_KEYWORDS_STRONG = [
+  'saas', 'b2b saas', 'b2b software', 'software as a service',
+  'customer success', 'client success', 'customer experience',
+  'net revenue retention', 'nrr', 'gross revenue retention', 'grr',
+  'annual recurring revenue', 'arr', 'monthly recurring revenue', 'mrr',
+  'churn', 'renewal', 'expansion revenue', 'upsell', 'cross-sell',
+  'revenue operations', 'revops', 'go-to-market',
+  'series b', 'series c', 'series d',
+  'subscription software', 'subscription platform',
 ];
 
-// WEAK signals: need 2+ matches to qualify (too broad alone)
-const PROPERTY_KEYWORDS_WEAK = [
-  'property', 'properties', 'villa', 'villas', 'cottage', 'cottages', 'chalet',
-  'airbnb', 'vrbo', 'booking.com',
-  'host', 'hosting', 'accommodation', 'lodging',
-  'occupancy', 'revenue management', 'ota',
-  'dynamic pricing', 'channel manager',
-  'guest experience', 'guest satisfaction', 'guest communication',
-  'housekeeping', 'check-in', 'checkout', 'turnover',
-  'real estate', 'estate agent', 'homes group',
-  'hospitality', 'travel', 'tourism', 'leisure',
+// Weak signals: need 2+ matches to qualify as SaaS-relevant
+const SAAS_KEYWORDS_WEAK = [
+  'software', 'platform', 'cloud', 'subscription', 'tech', 'technology',
+  'startup', 'scale-up', 'scaleup', 'venture', 'vc-backed',
+  'pipeline', 'retention', 'engagement', 'onboarding',
+  'enterprise', 'mid-market', 'smb',
+  'fintech', 'hrtech', 'martech', 'devtools', 'edtech', 'healthtech',
+  'product', 'integration', 'api',
+  'portfolio', 'accounts', 'renewals',
 ];
 
-// Vendor/service-provider patterns — people who SELL TO property operators, not operators themselves
-// These people talk about "vacation rentals" but they're consultants/tools, not owners/managers
+// Vendors who SELL CS tooling — they are seeds not pipeline leads
 const VENDOR_PATTERNS = [
-  // "Helping/help [property people]"
-  /helping\s+(vacation|short.?term|str|rental|property|holiday)\s*(rental|manager|operator|owner|home|company|business|pmc)/i,
-  /help\s+(vacation|short.?term|str|rental|property|holiday)\s*(rental|manager|operator|owner|home|company|business|pmc)/i,
-  /I\s+help\s+(short|str|vacation|rental|property|holiday)/i,
-  // "for [property people/companies]" — service providers
-  /for\s+(vacation|short.?term|str|rental|property|holiday)\s*(rental|manager|operator|owner|home|company|business|pmc|host)/i,
-  /for\s+str\s+(pmc|manager|operator|owner|company|business|host)/i,
-  // "solutions/consulting for"
-  /solutions?\s+for\s+(property|str|vacation|rental|holiday)/i,
-  /serving\s+(property|str|vacation|rental|holiday)/i,
-  /consult(ant|ing)\s+(for|to|with|en)\s+(property|str|vacation|rental|pricelabs)/i,
-  // Fractional roles (serve multiple companies)
-  /fractional\s+(leader|cmo|cfo|coo|cto|revenue|distribution|strategy|executive)/i,
-  // Tool/platform/SaaS for the industry
-  /revenue\s+management\s+(tool|software|platform|solution|system|company|saas|for)/i,
-  /pricing\s+(tool|software|platform|solution|system|saas)/i,
-  /channel\s+manage(r|ment)\s+(tool|software|platform|solution|system|saas)/i,
-  /ad\s+system|meta\s+ad|growth\s+system|marketing\s+system/i,
-  /insurance\s+(company|for|partner)/i,
-  // "relationships with property managers" — B2B selling to PMs
-  /relationships?\s+with\s+(property|vacation|str|rental)\s*(manager|operator|owner|company)/i,
-  /partner(ship|ing)s?\s+with\s+(property|vacation|str|rental)\s*(manager|operator|owner|company)/i,
+  /helping\s+(cs|customer\s+success|saas|b2b)\s*(team|leader|manager|company|business)/i,
+  /I\s+help\s+(cs|customer\s+success|saas|b2b)/i,
+  /solutions?\s+for\s+(cs|customer\s+success|saas|churn)/i,
+  /fractional\s+(leader|cmo|cfo|coo|cto|cs\s+leader|executive)/i,
+  /churn\s+(prevention\s+)?(tool|software|platform|solution)/i,
 ];
 
-// Roles that ARE the service StrategyCues sells — these people do revenue management,
-// they don't NEED revenue management consulting. They're peers/competitors, not buyers.
+// People who work AT competitor CS platforms — seeds, not pipeline
 const COMPETITOR_ROLE_PATTERNS = [
-  /\brevenue\s+(manager|director|analyst|strategist|specialist|consultant|lead|head|officer|coordinator|executive)\b/i,
-  /\b(director|head|vp|svp|evp|chief)\s+of\s+revenue\b/i,
-  /\brevenue\s+management\b/i,
-  /\bpricing\s+(manager|director|analyst|strategist|specialist|consultant|lead|head)\b/i,
-  /\b(director|head|vp)\s+of\s+pricing\b/i,
-  /\bdistribution\s+(manager|director|analyst|strategist|specialist|lead|head)\b/i,
-  /\byield\s+(manager|analyst|director)\b/i,
-  /\brevenue\s+optimi[sz]ation\b/i,
+  /\b(gainsight|churnzero|totango|planhat|vitally|catalyst|churn360|clientsuccess|everafter|arrows)\b/i,
 ];
 
 const CITY_ALIASES = {
@@ -99,42 +64,59 @@ function isVendorNotOperator(lead) {
 }
 
 function isCompetitorRole(lead) {
-  const title = (lead.currentTitle || lead.headline || '');
+  const text = [lead.currentTitle, lead.headline, lead.currentCompany].filter(Boolean).join(' ');
   for (const pattern of COMPETITOR_ROLE_PATTERNS) {
-    const match = title.match(pattern);
-    if (match) return { isCompetitor: true, reason: `Competitor role: "${match[0]}"` };
+    const match = text.match(pattern);
+    if (match) return { isCompetitor: true, reason: `Competitor employee: "${match[0]}"` };
   }
   return { isCompetitor: false, reason: null };
 }
 
+// Checks if person appears to be at a B2B SaaS company in a relevant role
+// Kept as `hasPropertyRelevance` for interface compatibility — now means "SaaS/tech industry relevant"
 function hasPropertyRelevance(lead, campaign) {
   const text = [
     lead.currentTitle, lead.headline, lead.currentCompany, lead.summary, lead.companyDescription
   ].filter(Boolean).join(' ').toLowerCase();
 
-  // Check campaign target industries (strong signal)
+  // Check campaign target industries
   const industries = campaign?.targetIndustries || [];
   for (const ind of industries) {
     if (text.includes(ind.toLowerCase())) return { relevant: true, reason: `Industry: ${ind}` };
   }
 
-  // Strong keywords — one match is enough
-  for (const kw of PROPERTY_KEYWORDS_STRONG) {
-    if (text.includes(kw)) return { relevant: true, reason: `Property: ${kw}` };
+  // Strong SaaS/CS keywords — one match is enough
+  for (const kw of SAAS_KEYWORDS_STRONG) {
+    if (text.includes(kw)) return { relevant: true, reason: `SaaS signal: ${kw}` };
   }
 
-  // Weak keywords — need 2+ matches to qualify
-  let weakMatches = [];
-  for (const kw of PROPERTY_KEYWORDS_WEAK) {
-    if (text.includes(kw)) weakMatches.push(kw);
+  // Title-based shortcut: exact TG titles are inherently SaaS-relevant
+  const title = (lead.currentTitle || lead.headline || '').toLowerCase();
+  const STRONG_TITLE_SIGNALS = [
+    // CS track
+    'chief customer officer', 'cco', 'vp customer success', 'vp of customer success',
+    'vice president customer success', 'vice president of customer success',
+    'vp client success', 'director of customer success', 'director customer success',
+    'head of customer success', 'head of cs',
+    // Revenue track
+    'chief revenue officer', 'cro', 'vp revenue', 'vp of revenue',
+    'vice president revenue', 'vice president of revenue',
+    'director of revenue', 'director revenue',
+    // Exec track (founder/ceo always relevant regardless of company)
+    'founder', 'co-founder', 'cofounder', 'chief executive officer'
+  ];
+  for (const t of STRONG_TITLE_SIGNALS) {
+    if (title.includes(t)) return { relevant: true, reason: `Role signal: ${t}` };
   }
+
+  // Weak keywords — need 2+ matches
+  const weakMatches = SAAS_KEYWORDS_WEAK.filter(kw => text.includes(kw));
   if (weakMatches.length >= 2) {
-    return { relevant: true, reason: `Property signals: ${weakMatches.slice(0, 3).join(', ')}` };
+    return { relevant: true, reason: `SaaS signals: ${weakMatches.slice(0, 3).join(', ')}` };
   }
 
-  return { relevant: false, reason: 'No property/STR industry signals' };
+  return { relevant: false, reason: 'No B2B SaaS industry signals' };
 }
-
 
 function matchesICP(lead, campaign) {
   if (!campaign) return { matched: false, score: 0, titleMatch: false, seniorityMatch: false, geographyMatch: false, propertyRelevant: false, reason: 'No active campaign' };
@@ -144,14 +126,14 @@ function matchesICP(lead, campaign) {
   let score = 0;
   let reasons = [];
 
-  // CRITICAL: Check property/industry relevance FIRST
-  const propRelevance = hasPropertyRelevance(lead, campaign);
-  if (propRelevance.relevant) {
-    score += 5; // Strong boost — this is the primary signal
-    reasons.push(propRelevance.reason);
+  // Industry relevance check
+  const industryRelevance = hasPropertyRelevance(lead, campaign);
+  if (industryRelevance.relevant) {
+    score += 5;
+    reasons.push(industryRelevance.reason);
   }
 
-  // Title match (only meaningful if in the right industry)
+  // Title match
   const titleMatch = checkTitleMatch(title, campaign.primaryTitles, campaign.secondaryTitles);
   if (titleMatch.primary) { score += 3; reasons.push(`Title: ${titleMatch.matched}`); }
   else if (titleMatch.secondary) { score += 2; reasons.push(`Secondary title: ${titleMatch.matched}`); }
@@ -164,8 +146,8 @@ function matchesICP(lead, campaign) {
   const geographyMatch = checkGeographyMatch(location, campaign.geographyPrimary);
   if (geographyMatch) { score += 2; reasons.push(`Geography: ${location}`); }
 
-  // Must have property relevance + at least one other signal to match
-  const matched = propRelevance.relevant && score >= 7;
+  // Must have industry relevance + at least title or seniority match
+  const matched = industryRelevance.relevant && score >= 7;
 
   return {
     matched,
@@ -173,7 +155,7 @@ function matchesICP(lead, campaign) {
     titleMatch: titleMatch.primary || titleMatch.secondary,
     seniorityMatch: !!seniorityMatch,
     geographyMatch,
-    propertyRelevant: propRelevance.relevant,
+    propertyRelevant: industryRelevance.relevant, // field name kept for interface compatibility
     reason: reasons.join(' | ') || 'No ICP match'
   };
 }
@@ -190,7 +172,6 @@ function checkTitleMatch(title, primaryTitles, secondaryTitles) {
 
 function fuzzyTitleMatch(title, target) {
   if (title.includes(target)) return true;
-  // Check each word of target against title
   const targetWords = target.split(/\s+/).filter(w => w.length > 2);
   const matchCount = targetWords.filter(w => title.includes(w)).length;
   return matchCount >= Math.ceil(targetWords.length * 0.6);
@@ -200,12 +181,9 @@ function checkSeniorityMatch(title, targetSeniority) {
   if (!targetSeniority) return null;
   const detected = detectSeniority(title);
   if (!detected) return null;
-
   const levels = ['C-Suite', 'VP', 'Director', 'Manager'];
   const targetIdx = levels.indexOf(targetSeniority);
   const detectedIdx = levels.indexOf(detected);
-
-  // Match if detected is at or above target seniority
   if (targetIdx >= 0 && detectedIdx >= 0 && detectedIdx <= targetIdx) return detected;
   if (detected === targetSeniority) return detected;
   return null;
@@ -219,17 +197,24 @@ function detectSeniority(title) {
 }
 
 function checkGeographyMatch(location, geographies) {
-  if (!geographies || geographies.length === 0) return true; // no filter = match all
+  if (!geographies || geographies.length === 0) return true;
   const loc = location.toLowerCase();
 
   for (const geo of geographies) {
     const geoLower = geo.toLowerCase().trim();
+    // "United States (all states)" → match any US location
+    if (geoLower.includes('united states') && (loc.includes('united states') || loc.includes(', ca') || loc.includes(', ny') || loc.includes(', tx') || loc.includes(', ma') || loc.includes(', wa') || loc.includes('new york') || loc.includes('san francisco') || loc.includes('los angeles') || loc.includes('boston') || loc.includes('seattle') || loc.includes('chicago') || loc.includes('austin') || loc.includes('denver'))) return true;
     if (loc.includes(geoLower)) return true;
-
-    // Check aliases
+    // Check city aliases
     for (const [, aliases] of Object.entries(CITY_ALIASES)) {
       if (aliases.includes(geoLower) && aliases.some(a => loc.includes(a))) return true;
     }
+  }
+  // If India is in geo list, check Indian city names
+  const hasIndia = geographies.some(g => g.toLowerCase().includes('india'));
+  if (hasIndia) {
+    const indiaCities = ['india', 'bangalore', 'bengaluru', 'mumbai', 'delhi', 'hyderabad', 'pune', 'chennai', 'kolkata', 'gurgaon', 'noida'];
+    if (indiaCities.some(c => loc.includes(c))) return true;
   }
   return false;
 }
@@ -258,9 +243,10 @@ function isDisqualified(lead, campaign) {
     if (title.includes(r.toLowerCase())) return { disqualified: true, reason: `Role excluded: ${r}` };
   }
 
-  // Competitors — people who work at competitor companies are seeds, not pipeline
+  // Competitors — people who work at competitor companies become seeds, not pipeline
   for (const comp of (campaign.competitors || [])) {
-    if (company.includes(comp.toLowerCase())) return { disqualified: true, reason: `Competitor employee: ${comp}` };
+    const compClean = comp.split('—')[0].split('–')[0].trim().toLowerCase();
+    if (compClean && company.includes(compClean)) return { disqualified: true, reason: `Competitor employee: ${comp}` };
   }
 
   // Industry exclusions

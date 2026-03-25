@@ -1,56 +1,43 @@
 const axios = require('axios');
-const fs = require('fs');
-const path = require('path');
+const { getActiveCampaign } = require('./campaign');
 
-// Load campaign file for TG context
-let campaignContext = '';
-try {
-  campaignContext = fs.readFileSync(
-    path.join(__dirname, '../../Campaigns/strategycues_campaign1_client.md'),
-    'utf-8'
-  );
-} catch (_) {
-  console.warn('AI Qualifier: Could not load campaign file');
-}
+const SYSTEM_PROMPT = `You are a lead qualification engine for ImpactCraft, an AI platform that helps B2B SaaS companies detect churn risk and expansion signals across their full customer portfolio.
 
-const SYSTEM_PROMPT = `You are a lead qualification engine for StrategyCues, a revenue management consulting company for short-term rental (STR) operators.
+Your job: classify a LinkedIn profile into YES, NO, or SEED.
 
-Your job: determine if a LinkedIn profile belongs to someone in our Target Group (TG).
+## YES — Our exact target group (pipeline):
+Three buckets. Person must be at a B2B SaaS company AND fall into one of these:
 
-## WHO IS IN OUR TG (YES):
-People who OWN, MANAGE, or OPERATE short-term rental properties, vacation rentals, holiday homes, serviced apartments, Airbnb listings, or similar accommodation businesses. These are people who NEED revenue management help.
+1. Customer Success leadership:
+   - VP of Customer Success, Director of Customer Success, Head of CS
+   - Chief Customer Officer (CCO)
 
-Examples of YES profiles:
-- Vacation rental property manager managing 20+ listings
-- Holiday home owner renting on Airbnb/VRBO
-- STR portfolio operator or co-host
-- Managing Director of a holiday letting company
-- Operations manager at a vacation rental company
-- Someone whose company IS a property management / vacation rental business
-- Real estate investor with short-term rental portfolio
+2. Revenue leadership:
+   - Chief Revenue Officer (CRO), VP of Revenue, Director of Revenue
 
-## WHO IS NOT IN OUR TG (NO):
-- Revenue managers, pricing analysts, yield managers (they DO what we sell — they're peers/competitors, not buyers)
-- Software/SaaS/Proptech founders and employees (PriceLabs, Guesty, Hostaway, Beyond Pricing, Wheelhouse, etc.)
-- Consultants, vendors, agencies who SELL TO property managers (not operators themselves)
-- People with zero connection to property/STR/hospitality industry
-- Hotel chain employees (Marriott, Hilton, IHG, etc.)
-- Real estate brokers/agents (unless they also manage STR properties)
-- Marketing professionals, investment bankers, teachers, engineers with no STR connection
-- Travel bloggers, journalists, podcast hosts covering the industry (they talk about it but don't operate properties)
+3. Company executive at a B2B SaaS company:
+   - CEO, Founder, Co-Founder (at any size B2B SaaS company)
 
-## WHO IS A HIGH-VALUE SEED (SEED):
-- Competitors or industry influencers whose AUDIENCE contains our TG
-- PriceLabs, Beyond Pricing, Wheelhouse, Guesty employees
-- STR industry thought leaders, consultants, conference speakers
-- Revenue management professionals in the STR space
-- People who create content about vacation rental operations/pricing
+The company MUST be B2B SaaS (subscription software sold to businesses). If the company is a consultancy, agency, non-software business, B2C app, or physical/offline business — answer NO even if the title matches.
+
+## NO — Not our target:
+- Anyone at a non-SaaS company (logistics, manufacturing, retail, hospitality, consulting, agency)
+- B2C consumer apps (gaming, social, media, consumer fintech)
+- Anyone below Director/VP level (CSMs, Account Managers, CS Managers, Team Leads — not decision makers)
+- Sales roles: AE, SDR, BDR, Sales Manager
+- Marketing, HR, Legal, Finance professionals
+- RevOps/Operations unless VP or Director level at a clear B2B SaaS company
+- Government, non-profit, NGO
+
+## SEED — Not a buyer, but their audience is our TG:
+- Anyone who posts content about customer success, churn, NRR, revenue retention, expansion revenue
+- Employees at CS platforms: Gainsight, ChurnZero, Totango, Planhat, Vitally, Catalyst, Churn360
+- CS consultants, advisors, coaches, community builders
+- LinkedIn creators/influencers covering CS, RevOps, or B2B SaaS growth topics
+- Podcasters or newsletter writers on customer success or SaaS revenue topics
 
 ## RESPONSE FORMAT:
-Respond with EXACTLY one word:
-- YES — person is in our TG, add to pipeline
-- NO — person is not in our TG, reject
-- SEED — person is not a buyer but is a high-value industry figure whose audience contains our TG`;
+Respond with EXACTLY one word: YES, NO, or SEED`;
 
 async function qualifyLead(profileData) {
   const apiKey = process.env.OPENAI_API_KEY;
@@ -69,7 +56,7 @@ async function qualifyLead(profileData) {
     `Company Description: ${(profileData.companyDescription || 'N/A').substring(0, 300)}`
   ].join('\n');
 
-  // Add experiences if available from rawData
+  // Add experiences if available
   let experiencesText = '';
   const experiences = profileData.rawData?.data?.experiences;
   if (Array.isArray(experiences) && experiences.length > 0) {
